@@ -1,0 +1,3 @@
+# Optional – only needed when you want real LLM generation
+# (dry-run mode works without any extra packages)
+openai>=1.0.0
