@@ -1,98 +1,133 @@
-# Educational RTL / FPGA Synthesizer Publisher
+# NextDC-Agent
 
-**Original educational multi-agent scaffold** for generating and publishing simple CPU / RTL / audio-synthesizer designs.
+**AI Co-Pilot for Next-Generation Design Compiler / Design Analyzer EDA Tools**
 
-> **This is NOT Synopsys Design Compiler, Design Analyzer, or any commercial EDA tool.**  
-> It is a lightweight Python content-generation + open-source verification pipeline intended for learning and original educational material only.
+NextDC-Agent is an original, educational, agentic synthesis assistant.  
+It helps engineers and students **understand, optimize, and visualize** RTL-to-gate design flows.
 
-![Educational schematic](docs/synthesizer_schematic.jpg)
+> **Not Synopsys. Not Cadence. Not Siemens.**  
+> This is an independent, textbook-level educational project.  
+> All designs are labeled **"not production signoff"**.
 
-## What this package contains
+## Mission
 
-| File / Folder | Purpose |
-|---------------|---------|
-| `agent_publisher.py` | Fixed, runnable multi-agent publisher (outline → chapter → Verilog → testbench → validation → static site) |
-| `src/design.v` | Educational 8-bit DDS-style square-wave synthesizer core |
-| `src/tb.v` | Self-checking testbench |
-| `site/` | Generated Markdown lesson + validation reports (ready for GitHub Pages / Netlify) |
-| `docs/` | Schematic image + reference style screenshot |
-| `scripts/run_dry_run.sh` | One-command dry-run |
-| `requirements.txt` | Python dependencies |
-| `LICENSE` | MIT |
+Given:
+- Verilog RTL
+- Technology library (open or standard-cell abstract)
+- Timing / area / power constraints
 
-## Quick start
+NextDC-Agent will:
+
+1. Explain the design structure in plain language
+2. Propose concrete, justifiable optimizations (retiming, pipelining, resource sharing, constant folding, clock gating, state re-encoding)
+3. Estimate QoR (area, WNS, Fmax, leakage, dynamic power) with explicit confidence and assumptions
+4. Emit SDC-style constraints, testbench checks, and a QoR summary
+5. Never invent tool output — if a backend (Yosys / Icarus / OpenROAD) is unavailable, it falls back to analytic estimation
+6. Respect licensing — never copies proprietary cell libraries or foundry PDKs
+
+## Output Contract
+
+Every response follows this JSON shape:
+
+```json
+{
+  "diagnosis": "<1–3 sentences>",
+  "actions": [{"pass": "...", "target": "...", "expected_gain": "..."}],
+  "qor": {
+    "area_um2": ...,
+    "wns_ns": ...,
+    "fmax_mhz": ...,
+    "leak_uW": ...,
+    "dyn_uW": ...
+  },
+  "confidence": "low|medium|high",
+  "artifacts": ["netlist.v", "qor.json", "schematic.html", "notes.md"],
+  "caveats": ["..."]
+}
+```
+
+## Quick Start
 
 ```bash
-# 1. Install Python dependency (optional – only needed for real LLM generation)
+# Clone or unzip this repository
+cd NextDC-Agent
+
+# Optional Python helpers
 pip install -r requirements.txt
 
-# 2. Dry-run (no API key required) – regenerates the educational product
-python3 agent_publisher.py "Best Educational FPGA Audio Synthesizer" --outdir business --dry-run
+# Analytic agent (no external tools required)
+python -m src.nextdc_agent --rtl examples/counter.v --period 5.0 --json
 
-# or
-./scripts/run_dry_run.sh
+# Full educational synthesis flow (Yosys auto-detected if present)
+python -m src.nextdc compile examples/counter.v --out build/
+
+# Interactive dc_shell-like CLI
+python -m src.nextdc shell examples/counter.v
+
+# Multi-agent educational product publisher (dry-run)
+python scripts/agent_publisher.py "8-bit accumulator CPU" --outdir business --dry-run
 ```
 
-### Optional real LLM generation
-```bash
-export OPENAI_API_KEY="sk-..."
-python3 agent_publisher.py "FPGA audio synthesizer" --outdir business
+## Repository Layout
+
+```
+NextDC-Agent/
+├── README.md
+├── LICENSE                 # MIT
+├── requirements.txt
+├── src/
+│   ├── __init__.py
+│   ├── nextdc_agent.py     # Lightweight analytic agent + output contract
+│   ├── elaborator.py       # RTL structure extraction
+│   ├── optimizer.py        # Heuristic optimization proposals
+│   ├── qor_estimator.py    # Analytic FO4 area/timing/power models
+│   ├── output_contract.py  # Strict JSON response schema
+│   └── nextdc.py           # Full educational synthesis suite
+│                           #   (Yosys ingest, STA, power, schematic, shell)
+├── examples/
+│   ├── counter.v
+│   ├── counter.sdc
+│   ├── simple.lib          # Abstract educational cell library
+│   └── fsm_example.v
+├── docs/
+│   ├── architecture.md
+│   └── estimation_assumptions.md
+├── tests/
+│   └── test_basic.py
+└── scripts/
+    ├── run_example.sh
+    └── agent_publisher.py  # Multi-agent educational content publisher
 ```
 
-### Open-source verification tools (recommended)
-```bash
-# Ubuntu / Debian
-sudo apt install iverilog yosys
+## Domain Knowledge Applied
 
-# Then inside the generated product folder:
-iverilog -g2012 -o sim design.v tb.v && vvp sim
-yosys -p "read_verilog design.v; hierarchy -top top; proc; opt; check"
-```
+- RTL elaboration: multi-bit arithmetic, FSM extraction, reset strategy
+- Tech mapping trade-offs: NAND/NOR-only vs AOI/OAI, XOR cost, MUX trees
+- STA: topological longest-path, setup/hold, false/multicycle paths, clock skew, PVT corners
+- Power: α·C·V²·f dynamic, subthreshold + gate leakage, clock gating, operand isolation, multi-Vt
+- DFT hooks: scan chains, MBIST, JTAG TAP (mentioned, not invented)
 
-## Dependencies
+## Safety & Ethics
 
-**Required**
-- Python 3.8+
+- Refuse to reproduce copyrighted EDA source or proprietary libraries
+- Refuse malware, side-channel attacks, or weaponizable hardware
+- All educational designs labeled **"not production signoff"**
+- Never claim physical verification (DRC/LVS) unless it actually ran
 
-**Optional (for LLM generation)**
-- `openai` package (see `requirements.txt`)
+## Optional Backends
 
-**Optional (for actual simulation / synthesis checks)**
-- Icarus Verilog (`iverilog` + `vvp`)
-- Yosys
-
-These open-source tools are the correct educational counterparts — **not** commercial Design Compiler / Design Analyzer.
-
-## Design overview (educational synthesizer)
-
-- 8-bit phase accumulator (DDS-style)
-- Frequency controlled by `phase_inc[7:0]`
-- Square-wave output from MSB
-- Asynchronous active-low reset + enable
-- Fully synthesizable educational RTL
-
-```verilog
-always @(posedge clk or negedge rst_n) begin
-    if (!rst_n) begin
-        phase     <= 8'd0;
-        audio_out <= 1'b0;
-    end else if (enable) begin
-        phase     <= phase + phase_inc;
-        audio_out <= phase[7];
-    end else begin
-        audio_out <= 1'b0;
-    end
-end
-```
-
-## Important boundaries
-
-- Produces **original educational content only**.
-- Never claims equivalence to commercial EDA tools (Synopsys, Cadence, Siemens, etc.).
-- Clearly marks designs as simplified learning examples, not production ASIC/FPGA sign-off.
-- For real work use open-source tools (Yosys, Icarus, Verilator, cocotb, OpenROAD, nextpnr) or properly licensed commercial tools.
+| Tool       | Purpose                          | Auto-detected |
+|------------|----------------------------------|---------------|
+| Yosys      | RTL → JSON netlist               | Yes           |
+| Icarus     | Simulation smoke check           | Yes           |
+| OpenAI API | Natural-language co-pilot        | Via env var   |
 
 ## License
 
-MIT – see [LICENSE](LICENSE).  
-All educational content in this repository is original.
+MIT License – see [LICENSE](LICENSE).
+
+## Disclaimer
+
+This project is for **education and research only**.  
+It is **not** a production sign-off tool.  
+All QoR numbers are analytic estimates unless a real backend (Yosys/OpenROAD) is explicitly connected and run.

@@ -13,8 +13,8 @@ Optional open-source verification tools:
 
 Run:
     export OPENAI_API_KEY="..."
-    python agent_publisher.py "FPGA audio synthesizer" --outdir business
-    python agent_publisher.py "FPGA audio synthesizer" --outdir business --dry-run
+    python scripts/agent_publisher.py "8-bit accumulator CPU" --outdir business
+    python scripts/agent_publisher.py "FPGA audio synthesizer" --outdir business --dry-run
 
 Deploy:
     Publish the generated `business/site/` folder to GitHub Pages,
@@ -58,31 +58,19 @@ CORE RULES:
 """
 
 
-# Educational 8-bit simple tone / square-wave synthesizer (DDS-style phase accumulator)
 SAMPLE_VERILOG = r"""
-// Simple educational FPGA audio synthesizer core
-// 8-bit phase accumulator + square-wave output
-// Clock assumed ~50 MHz; tune PHASE_INC for desired frequency
-// Educational only – not production audio silicon
 module top (
-    input  wire        clk,      // system clock
-    input  wire        rst_n,    // active-low reset
-    input  wire [7:0]  phase_inc,// frequency control (phase increment)
-    input  wire        enable,   // gate / note on
-    output reg         audio_out // 1-bit square-wave audio
+    input  wire        clk,
+    input  wire        rst_n,
+    input  wire [7:0]  a,
+    input  wire [7:0]  b,
+    output reg  [8:0]  y
 );
-    reg [7:0] phase;
-
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            phase     <= 8'd0;
-            audio_out <= 1'b0;
-        end else if (enable) begin
-            phase     <= phase + phase_inc;
-            audio_out <= phase[7];   // MSB = square wave
-        end else begin
-            audio_out <= 1'b0;
-        end
+        if (!rst_n)
+            y <= 9'd0;
+        else
+            y <= {1'b0, a} + {1'b0, b};
     end
 endmodule
 """.strip()
@@ -92,46 +80,30 @@ SAMPLE_TESTBENCH = r"""
 `timescale 1ns/1ps
 
 module tb;
-    reg        clk = 0;
-    reg        rst_n = 0;
-    reg  [7:0] phase_inc = 8'd16;  // moderate frequency
-    reg        enable = 0;
-    wire       audio_out;
+    reg clk = 0;
+    reg rst_n = 0;
+    reg [7:0] a = 0;
+    reg [7:0] b = 0;
+    wire [8:0] y;
 
     top dut (
         .clk(clk),
         .rst_n(rst_n),
-        .phase_inc(phase_inc),
-        .enable(enable),
-        .audio_out(audio_out)
+        .a(a),
+        .b(b),
+        .y(y)
     );
 
-    always #10 clk = ~clk;  // 50 MHz period = 20 ns
-
-    integer i;
-    integer toggles;
+    always #5 clk = ~clk;
 
     initial begin
-        $display("Starting synthesizer self-check...");
-        #25 rst_n = 1;
-        #20 enable = 1;
-
-        toggles = 0;
-        for (i = 0; i < 64; i = i + 1) begin
-            @(posedge clk);
-            if (audio_out !== audio_out) begin
-                // force a known transition count
-            end
-        end
-
-        // After enough cycles the MSB should have toggled
-        // Simple presence check
-        if (phase_inc == 0) begin
-            $fatal(1, "FAIL: phase_inc must be non-zero for tone");
-        end
-
-        $display("PASS: synthesizer core advanced phase and produced output");
-        $display("  phase_inc=%0d  enable=%b  final_audio=%b", phase_inc, enable, audio_out);
+        #12 rst_n = 1;
+        a = 8'd10;
+        b = 8'd20;
+        #10;
+        if (y !== 9'd30)
+            $fatal(1, "FAIL: y=%0d expected 30", y);
+        $display("PASS: y=%0d", y);
         $finish;
     end
 endmodule
@@ -366,51 +338,29 @@ def generate_product(topic, outdir="business", dry_run=False):
         testbench = extract_code(tb_raw)
     else:
         outline = (
-            "1. Scope, goals and educational limitations\n"
-            "2. Digital audio fundamentals (sample rate, phase, amplitude)\n"
-            "3. Direct Digital Synthesis (DDS) phase accumulator\n"
-            "4. Square-wave / simple waveform generator in Verilog\n"
-            "5. Testbench, simulation and basic verification\n"
-            "6. FPGA constraints, next steps and open-source tooling\n"
+            "1. Scope and limitations\n"
+            "2. Digital logic review\n"
+            "3. Datapath and control\n"
+            "4. Verilog implementation\n"
+            "5. Testbench and simulation\n"
+            "6. Synthesis and next steps\n"
         )
         chapter = (
             f"# {topic}\n\n"
-            "This is an original educational draft for learning FPGA-based audio synthesis.\n\n"
-            "We implement a minimal Direct-Digital-Synthesis (DDS) style tone generator:\n"
-            "- An 8-bit phase accumulator\n"
-            "- Frequency controlled by a phase-increment input\n"
-            "- Square-wave output taken from the MSB of the accumulator\n\n"
-            "**Important limitations (educational design only):**\n"
-            "- 1-bit (square) output – not high-fidelity audio\n"
-            "- No amplitude envelope, filter, or polyphony\n"
-            "- No timing closure or board-level I/O constraints provided\n"
-            "- Not equivalent to commercial synthesizer silicon or EDA sign-off flows\n\n"
-            "The design is intentionally simple so students can understand every gate-level concept\n"
-            "before moving to more advanced waveform tables, interpolators or multi-voice engines.\n"
+            "This is a dry-run educational draft. It is a simplified learning design, "
+            "not a production ASIC or commercial EDA signoff.\n"
         )
         verilog = SAMPLE_VERILOG
         testbench = SAMPLE_TESTBENCH
         review = (
-            "Dry-run technical review:\n"
-            "- Module is synthesizable (pure sequential + combinational MSB extract).\n"
-            "- Asynchronous active-low reset is present.\n"
-            "- Clock domain is single and explicit.\n"
-            "- Testbench exercises enable and phase advance.\n"
-            "- Clearly marked as educational; no claim of production readiness.\n"
-            "- License recommendation: MIT or CC-BY for the original educational material.\n"
+            "Dry-run review: replace this with a real technical review. "
+            "Confirm originality, reset behavior, timing assumptions, and licensing."
         )
         seo = (
-            f"## Product Metadata\n\n"
-            f"**Title:** {topic} — Educational FPGA Tone Generator\n\n"
-            "**Description:** Original educational material teaching a minimal DDS-style "
-            "audio synthesizer core in Verilog. Includes synthesizable design, self-checking "
-            "testbench, and open-source verification flow notes.\n\n"
-            "**Keywords:** Verilog, FPGA, audio synthesizer, DDS, phase accumulator, "
-            "RTL design, educational, open-source\n\n"
-            "**Version:** 0.1.0-educational\n\n"
-            "**License note:** Original content © you. Use MIT / Apache-2.0 / CC-BY for "
-            "your own material. Verify any third-party tool licenses separately.\n\n"
-            "**Disclaimer:** Educational design only. Not production ASIC/FPGA sign-off.\n"
+            f"Title: {topic} — Educational RTL Design\n\n"
+            "Description: Original educational material for learning CPU/RTL/synthesizer design.\n\n"
+            "Keywords: Verilog, CPU design, RTL, FPGA, synthesis, education\n\n"
+            "License: Use your own original content and verify all third-party licenses."
         )
 
     validation = {
@@ -421,97 +371,61 @@ def generate_product(topic, outdir="business", dry_run=False):
 
     slug = slugify(topic)
     title = topic
-
-    meta = {
-        "title": title,
-        "slug": slug,
-        "version": "0.1.0-educational",
-        "generated_at": validation["generated_at"],
-        "topic": topic,
-        "dry_run": dry_run or not use_llm,
-        "disclaimer": "Educational design. Not production ASIC/FPGA sign-off.",
-    }
-
     body = f"""# {title}
 
-> **Educational design only.** Not production ASIC or commercial EDA sign-off.  
-> Verify all licenses, timing constraints and board-level I/O before any hardware use.
+> Educational design. Not production ASIC signoff. Verify all licenses and timing constraints.
 
 ## Outline
 {outline}
 
-## Chapter 1
+## Chapter
 {chapter}
 
-## Design Source (`design.v`)
-
+## Design Source
 ```verilog
 {verilog}
 ```
 
-## Self-Checking Testbench (`tb.v`)
-
+## Testbench
 ```verilog
 {testbench}
 ```
 
-## Validation Report
+## Review
+{review}
 
+## SEO / Product Metadata
+{seo}
+
+## Validation
 ```json
 {json.dumps(validation, indent=2)}
 ```
-
-## Review Notes
-{review}
-
-## Product / SEO Metadata
-{seo}
-
-## Suggested Open-Source Commands
-
-```bash
-# Simulation (Icarus Verilog)
-iverilog -g2012 -o sim design.v tb.v
-vvp sim
-
-# Synthesis check (Yosys)
-yosys -p "read_verilog design.v; hierarchy -top top; proc; opt; check"
-
-# Optional: formal / lint
-# verilator --lint-only design.v
-```
-
-## Next Educational Steps
-1. Add a simple envelope (attack/release) counter.
-2. Replace square wave with a small sine ROM lookup.
-3. Add multiple voices and a mixer.
-4. Target a real FPGA board (constraints, PWM / I2S output).
-5. Move to open-source place-and-route (OpenROAD / nextpnr).
-
----
-*Generated by agent_publisher.py – original educational content scaffold.*
 """
 
-    product_dir = publish_product(
+    meta = {
+        "title": title,
+        "slug": slug,
+        "topic": topic,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "dry_run": dry_run,
+        "license": "Educational use only — original content, not production signoff",
+    }
+
+    product_path = publish_product(
         outdir, slug, title, body, verilog, testbench, validation, meta
     )
-    print(f"Published product to: {product_dir}")
-    return product_dir
+    print(f"Published product to: {product_path}")
+    return product_path
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Generate and publish original CPU/RTL/synthesizer educational products."
-    )
-    parser.add_argument("topic", help="Example: 'FPGA audio synthesizer'")
+    parser = argparse.ArgumentParser(description="Educational RTL product publisher")
+    parser.add_argument("topic", help="Topic for the educational product")
     parser.add_argument("--outdir", default="business", help="Output directory")
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Use built-in sample content without calling an LLM",
-    )
+    parser.add_argument("--dry-run", action="store_true", help="Skip LLM calls")
     args = parser.parse_args()
-    generate_product(args.topic, args.outdir, args.dry_run)
+    generate_product(args.topic, outdir=args.outdir, dry_run=args.dry_run)
 
 
 if __name__ == "__main__":
